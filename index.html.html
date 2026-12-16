@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AquaScan</title>
+<style>
+body{margin:0;padding:14px;background:#0d1a2d;color:#fff;font-family:sans-serif;text-align:center}
+video{width:100%;max-width:420px;aspect-ratio:1;object-fit:cover;border-radius:12px}
+.row{display:flex;gap:10px;justify-content:center;margin:12px 0}
+.card{background:#16243a;border-radius:10px;padding:10px;flex:1;max-width:200px}
+.ring{width:90px;height:90px;border-radius:50%;margin:8px auto 0;display:grid;place-items:center}
+.ring span{width:70px;height:70px;border-radius:50%;background:#16243a;display:grid;place-items:center;font-size:20px;font-weight:bold}
+#result{font-size:26px;font-weight:bold;margin:12px}
+button{width:100%;max-width:420px;padding:14px;font-size:18px;border:0;border-radius:10px}
+</style>
+</head>
+<body>
+<video id="cam" autoplay playsinline muted></video>
+<div class="row">
+  <div class="card">Clean<div class="ring" id="r1"><span id="v1">--</span></div></div>
+  <div class="card">Microplastic<div class="ring" id="r2"><span id="v2">--</span></div></div>
+</div>
+<div>AI result<div id="result">Loading...</div></div>
+<button id="btn" disabled>Scan and send</button>
+
+<script src="edge-impulse-standalone.js"></script>
+<script src="run-impulse.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let token = localStorage.getItem('blynkToken');
+if (!token) {
+  token = (prompt('Blynk Auth Token') || '').trim();
+  localStorage.setItem('blynkToken', token);
+}
+const classifier = new EdgeImpulseClassifier();
+let w = 96, h = 96;
+
+async function start() {
+  try {
+    await classifier.init();
+    if (classifier.getProperties) {
+      const p = classifier.getProperties();
+      w = p.input_width; h = p.input_height;
+    }
+    $('cam').srcObject = await navigator.mediaDevices.getUserMedia(
+      { video: { facingMode: 'environment' } });
+    $('result').textContent = 'Ready';
+    $('btn').disabled = false;
+  } catch (e) {
+    $('result').textContent = 'Error: ' + (e.message || e);
+  }
+}
+
+function ring(n, value, color) {
+  $('v' + n).textContent = value.toFixed(2);
+  $('r' + n).style.background =
+    `conic-gradient(${color} ${value * 360}deg, #26364f 0)`;
+}
+
+$('btn').onclick = async () => {
+  const v = $('cam');
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  const s = Math.min(v.videoWidth, v.videoHeight);
+  ctx.drawImage(v, (v.videoWidth - s) / 2, (v.videoHeight - s) / 2,
+                s, s, 0, 0, w, h);
+  const d = ctx.getImageData(0, 0, w, h).data;
+  const pixels = [];
+  for (let i = 0; i < d.length; i += 4)
+    pixels.push((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+
+  try {
+    const out = classifier.classify(pixels).results;
+    const get = word =>
+      out.find(r => r.label.toLowerCase().includes(word)).value;
+    const clean = get('clean'), micro = get('micro');
+    const label = micro > clean ? 'MICROPLASTIC' : 'CLEAN';
+
+    ring(1, clean, '#12d28a');
+    ring(2, micro, '#ff9f1c');
+    $('result').textContent = label;
+    $('result').style.color = micro > clean ? '#ff9f1c' : '#12d28a';
+
+    await fetch('https://blynk.cloud/external/api/batch/update?token=' +
+      encodeURIComponent(token) + '&v8=' + clean.toFixed(2) +
+      '&v9=' + micro.toFixed(2) + '&v10=' + label, { mode: 'no-cors' });
+  } catch (e) {
+    $('result').textContent = 'Error: ' + (e.message || e);
+  }
+};
+start();
+</script>
+</body>
+</html>

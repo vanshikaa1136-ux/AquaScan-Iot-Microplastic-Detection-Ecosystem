@@ -19,7 +19,7 @@ button{width:100%;max-width:420px;padding:14px;font-size:18px;border:0;border-ra
 <video id="cam" autoplay playsinline muted></video>
 <div class="row">
   <div class="card">Clean<div class="ring" id="r1"><span id="v1">--</span></div></div>
-  <div class="card">Microplastic<div class="ring" id="r2"><span id="v2">--</span></div></div>
+  <div class="card">Small scale plastic<div class="ring" id="r2"><span id="v2">--</span></div></div>
 </div>
 <div>AI result<div id="result">Loading...</div></div>
 <button id="btn" disabled>Scan and send</button>
@@ -76,7 +76,7 @@ $('btn').onclick = async () => {
     const get = word =>
       out.find(r => r.label.toLowerCase().includes(word)).value;
     const clean = get('clean'), micro = get('micro');
-    const label = micro > clean ? 'MICROPLASTIC' : 'CLEAN';
+    const label = micro > clean ? 'SMALL SCALE PLASTIC' : 'CLEAN';
 
     ring(1, clean, '#12d28a');
     ring(2, micro, '#ff9f1c');
@@ -85,7 +85,7 @@ $('btn').onclick = async () => {
 
     await fetch('https://blynk.cloud/external/api/batch/update?token=' +
       encodeURIComponent(token) + '&v8=' + clean.toFixed(2) +
-      '&v9=' + micro.toFixed(2) + '&v10=' + label, { mode: 'no-cors' });
+      '&v9=' + micro.toFixed(2) + '&v10=' + encodeURIComponent(label), { mode: 'no-cors' });
   } catch (e) {
     $('result').textContent = 'Error: ' + (e.message || e);
   }
